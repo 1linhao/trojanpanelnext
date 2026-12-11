@@ -234,7 +234,7 @@ setup_deployment web
 export MOCK_FAIL_PULL="ghcr.io/1linhao/trojanpanelnext-web:${MOCK_TARGET_VERSION}"
 expect_failure
 assert_unchanged
-if rg -q '"(stop|rename|run|rm)"' "${MOCK_DOCKER_LOG}"; then fail 'pull failure stopped old deployment'; fi
+if grep -Eq '"(stop|rename|run|rm)"' "${MOCK_DOCKER_LOG}"; then fail 'pull failure stopped old deployment'; fi
 
 for failure in run rename; do
   setup_deployment web
@@ -264,7 +264,7 @@ for mismatch in credential mount image schema downgrade runtime; do
   runtime) sed -i 's/^port=8081$/port=8088/' "${TP_DATA}/trojan-panel/config/config.ini" ;;
   esac
   expect_failure
-  if rg -q '"(pull|stop|rename|run|rm)"' "${MOCK_DOCKER_LOG}"; then fail "${mismatch} changed Docker state"; fi
+  if grep -Eq '"(pull|stop|rename|run|rm)"' "${MOCK_DOCKER_LOG}"; then fail "${mismatch} changed Docker state"; fi
 done
 
 # A queued kernel upgrade already persisted by the Agent must prevent manual
@@ -274,7 +274,7 @@ mkdir -p "${KERNEL_RUNTIME_PATH}/operations"
 printf '{"stage":"queued"}\n' >"${KERNEL_RUNTIME_PATH}/operations/active.json"
 expect_failure
 assert_unchanged
-if rg -q '"(stop|rename|run|rm|pull)"' "${MOCK_DOCKER_LOG}"; then fail 'active kernel allowed container switching'; fi
+if grep -Eq '"(stop|rename|run|rm|pull)"' "${MOCK_DOCKER_LOG}"; then fail 'active kernel allowed container switching'; fi
 
 # An active host worker keeps its executable mapped while maintenance is
 # refreshed. Docker must stage and atomically replace the path, never truncate it.
@@ -282,7 +282,7 @@ setup_deployment node
 live_helper="${MOCK_HOST_ROOT}/usr/local/lib/trojanpanelnext-host/tp-host-agent"
 cp -- "$(type -P sleep)" "${live_helper}"
 chmod 700 "${live_helper}"
-"${live_helper}" 60 &
+(exec -a sleep "${live_helper}" 60) &
 live_helper_pid=$!
 if ! run_update; then
   kill "${live_helper_pid}" 2>/dev/null || true
@@ -341,7 +341,7 @@ expect_failure
 assert_unchanged
 grep -Fq 'maintenance removal is pending' "${TEST_DIR}/err"
 grep -Fxq new-removal-snapshot "${MOCK_HOST_ROOT}/etc/trojanpanelnext-host/server.crt"
-if rg -q '"(stop|rename|run|rm)"' "${MOCK_DOCKER_LOG}"; then fail 'update changed Agent while host removal was pending'; fi
+if grep -Eq '"(stop|rename|run|rm)"' "${MOCK_DOCKER_LOG}"; then fail 'update changed Agent while host removal was pending'; fi
 
 # A new service startup failure occurs after YAML replacement; both it and the
 # target helper must still roll back to the saved deployment.

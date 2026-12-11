@@ -68,23 +68,16 @@ Open the panel's HTTPS URL in your browser, sign in with the default account `sy
 ### 2A. Separate servers: register a remote Node
 
 1. **Firewall**: Allow the Node VPS to reach Web TCP `9507` and `6378`; allow the Web VPS to reach Node TCP `8100` and `8101`; allow public TCP `80` on Node when using Caddy automatic certificates. See [Network requirements](docs/deployment_EN.md#network).
-2. **Add server**: Open **Server Manage → Add Node server**:
-   - **Server name**: 2–20 characters (e.g., `HK-Node-1`)
-   - **Node connection address**: Node IP or domain reachable from Web
-   - **gRPC port**: `8100`
-   - **gRPC certificate domain**: Node domain
+2. **Add server**: Open **Server Manage → Add Node server**. Enter a **Server name** of 2–20 characters (e.g., `HK-Node-1`) and a **Node connection address** reachable from Web (the Node IP or domain). Set **gRPC port** to `8100` and **gRPC certificate domain** to the Node domain.
 3. **Download package**: After saving, in the **Deploy Node** wizard, select **Caddy automatic issuance and renewal** and enter the email. Set **Web address reachable from Node** to the panel domain or Web private IP. Click **Next → Download package**, and upload `tpnext-node-*.tar.gz` to a private admin directory on the Node VPS (e.g., `/root/`).
-   - If the wizard was closed, click **Deploy Node** on that server row (expand **Actions** first if collapsed) to reopen it.
+
+   If the wizard was closed, click **Deploy Node** on that server row (expand **Actions** first if collapsed) to reopen it.
 
 <a id="quick-install-colocated"></a>
 ### 2B. Single server: register the local Node
 
 1. **Firewall**: Restrict internal TCP ports `9507`, `6378`, `8100`, and `8101` to localhost only so they are not exposed publicly.
-2. **Add server**: Open **Server Manage → Add Node server**:
-   - **Server name**: e.g., `Local Node`
-   - **Node connection address**: `127.0.0.1`
-   - **gRPC port**: `8100`
-   - **gRPC certificate domain**: Public Node domain
+2. **Add server**: Open **Server Manage → Add Node server**. For **Server name**, use a name such as `Local Node`. Set **Node connection address** to `127.0.0.1`, **gRPC port** to `8100`, and **gRPC certificate domain** to the public Node domain.
 3. **Download package**: After saving, in the **Deploy Node** wizard, select **Existing host certificates** and enter the absolute paths to `fullchain.pem` and `privkey.pem`. Keep the panel domain under **Web address reachable from Node**, click **Next → Download package**, and upload `tpnext-node-*.tar.gz` back to a private admin directory on this VPS (e.g., `/root/`).
 
 ### 3. Install Node and verify connection
@@ -133,9 +126,8 @@ Open **Node Manage** and create a proxy node. Enter the **public Node domain** r
 ### 5. Configure routing rules and import subscription
 
 - **Routing rules (optional, works out of the box)**: The panel unifies legacy subscription templates and node-group routing under **System Config → Routing Rules**. A ready-to-use profile is enabled by default. When needed, you can switch/activate profiles, import `dae` configs, manage the node pool (panel nodes + custom/local nodes), proxy groups, traffic routing rules, DNS split rules, Geo source sync & client base templates, and verify changes with live multi-client preview and the route/DNS simulator.
-- **One-click client subscription**: Open **Export Subscription** in the panel:
-  - **Recommended**: Copy the **Smart Subscribe (Auto-detect)** URL (`/api/auth/subscribe/<token>`), which automatically serves the matching full configuration and routing rules based on the client's User-Agent.
-  - You can also export manually for **`Clash / Mihomo`**, **`v2rayN / Xray`** (full routing JSON / standalone routing ruleset / node links only), **`Shadowrocket`**, or **`dae`**, then import into your client to verify proxy, direct, and block routing.
+- **One-click client subscription**: Open **Export Subscription** in the panel and copy the recommended **Smart Subscribe (Auto-detect)** URL (`/api/auth/subscribe/<token>`). The URL serves the full configuration and routing rules for the client's User-Agent.
+- **Manual subscription formats**: You can also export for **`Clash / Mihomo`**, **`v2rayN / Xray`** (full routing JSON / standalone routing ruleset / node links only), **`Shadowrocket`**, or **`dae`**. Import the configuration into your client to verify proxy, direct, and block routing.
 
 ## Scaling and maintenance
 
