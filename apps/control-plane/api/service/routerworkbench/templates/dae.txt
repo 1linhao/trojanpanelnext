@@ -1,0 +1,28 @@
+global {
+  log_level: info
+  tproxy_port: 12345
+  dial_mode: ip
+}
+node {
+{{ nodes }}
+}
+group {
+{{ groups }}
+}
+dns {
+  bind: 'tcp+udp://127.0.0.1:53'
+  upstream {
+{{ upstreams }}
+  }
+  routing {
+    request {
+{{ dns_rules }}
+    }
+    response {
+      fallback: accept
+    }
+  }
+}
+routing {
+{{ routing }}
+}

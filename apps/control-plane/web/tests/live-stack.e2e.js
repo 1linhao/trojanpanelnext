@@ -197,69 +197,24 @@ async function main() {
       await waitFor(() => find('.prototype-config-card'), 'system settings route')
       await clickText('button', '面板设置')
       await waitFor(() => find('.panel-config input'), 'panel settings form')
-      await clickText('button', '订阅模板')
-      for (const [client, content] of [
-        ['Clash.Meta', 'rules: []'],
-        ['sing-box', '{"outbounds":[]}'],
-        ['Xray', '{"routing":{"rules":[]}}']
-      ]) {
-        await clickText('button', client)
-        const editor = await waitFor(() => find('.subscription-config-editor textarea'), `${client} editor`)
-        await command(`/element/${elementId(editor)}/value`, 'POST', { text: '\uE009a\uE000' + content })
-        const formatButton = await waitFor(() => find('.liquid-code-editor__toolbar button'), `${client} format button`)
-        await command(`/element/${elementId(formatButton)}/click`, 'POST', {})
-        await waitFor(
-          () => execute(
-            client === 'Clash.Meta'
-              ? `const field=document.querySelector('.subscription-config-editor textarea'); return field.getAttribute('aria-invalid') !== 'true' && field.value.trim() === ${JSON.stringify(content)}`
-              : `const field=document.querySelector('.subscription-config-editor textarea'); try { return field.getAttribute('aria-invalid') !== 'true' && JSON.stringify(JSON.parse(field.value)) === ${JSON.stringify(content)} } catch (_) { return false }`
-          ),
-          `${client} format`
-        )
-        const value = await execute("return document.querySelector('.subscription-config-editor textarea').value")
-        if (client === 'Clash.Meta' ? value.trim() !== content : JSON.stringify(JSON.parse(value)) !== content) {
-          throw new Error(`${client} editor lost input: ${value}`)
-        }
-      }
-      await clickText('button', 'Clash.Meta')
-      await waitFor(() => execute("return document.querySelector('.subscription-config-editor textarea').value.trim() === 'rules: []'"), 'template state across clients')
-      for (const client of ['Clash.Meta', 'Xray']) {
-        await clickText('button', client)
-        const original = await execute("return document.querySelector('.subscription-config-editor textarea').value")
-        const add = await waitFor(() => find('.client-template-editor__management button:first-child'), client + ' add action')
-        await command(`/element/${elementId(add)}/click`, 'POST', {})
-        await waitFor(() => find('.template-config-editor__template-select .liquid-select__trigger'), client + ' named template')
-        const name = await find('.client-template-editor__name-field input')
-        await command(`/element/${elementId(name)}/value`, 'POST', { text: '\uE009a\uE000' + '测试模板' })
-        await waitFor(() => execute("return document.querySelector('.template-config-editor__template-select .liquid-select__trigger').textContent.includes('测试模板')"), client + ' renamed template')
-        const remove = await find('.client-template-editor__management button:nth-child(2)')
-        await command(`/element/${elementId(remove)}/click`, 'POST', {})
-        await waitFor(() => execute("return !document.querySelector('.template-config-editor__template-select')"), client + ' delete draft')
-        const restored = await execute("return document.querySelector('.subscription-config-editor textarea').value")
-        if (original !== restored) throw new Error(client + ' draft changed the original')
-      }
-      await clickText('button', 'Clash.Meta')
+      await clickText('button', '路由规则')
+      await waitFor(() => find('.router-workbench .router-toolbar'), 'router workbench')
       const settingsSmallControls = await waitFor(
         () => assertNavigationControls(
           'system settings',
           [
             { selector: '.prototype-config-card .liquid-tabs', kind: 'shell' },
-            { selector: '.prototype-config-card .liquid-tabs button', kind: 'action' },
-            {
-              selector: '.prototype-config-card .liquid-code-editor__toolbar button',
-              kind: 'action'
-            }
+            { selector: '.prototype-config-card .liquid-tabs button', kind: 'action' }
           ]
         ),
         'settled system settings navigation controls'
       )
-      await clickText('button', 'sing-box')
       const selectTrigger = await waitFor(
-        () => find('.template-config-editor__template-select .liquid-select__trigger'),
-        'template selector'
+        () => find('.router-profile-picker .liquid-select__trigger'),
+        'router profile selector'
       )
       await command(`/element/${elementId(selectTrigger)}/click`, 'POST', {})
-      await waitFor(() => find('.liquid-select__option'), 'template selector options')
+      await waitFor(() => find('.liquid-select__option'), 'router profile options')
       const selectSmallControls = await waitFor(
         () => assertNavigationControls(
           'system settings select',

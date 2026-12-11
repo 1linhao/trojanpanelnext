@@ -263,11 +263,10 @@ async function main() {
         throw new Error(`File button skin failed: ${JSON.stringify(fileButton)}`)
       }
 
-      await clickText('button', '订阅模板')
-      await clickText('button', 'sing-box')
+      await clickText('button', '路由规则')
       const selectGeometry = await waitFor(
         () => execute(`
-          const trigger = document.querySelector('.template-config-editor__template-select .liquid-select__trigger')
+          const trigger = document.querySelector('.router-profile-picker .liquid-select__trigger')
           const arrow = trigger?.querySelector('.liquid-select__arrow')
           if (!trigger || !arrow) return null
           const triggerRect = trigger.getBoundingClientRect()
@@ -278,7 +277,7 @@ async function main() {
             arrowWidth: arrowRect.width
           }
         `),
-        'template selector geometry'
+        'router profile selector geometry'
       )
       if (selectGeometry.trailingGap < 8 || selectGeometry.trailingGap > 18) {
         throw new Error(

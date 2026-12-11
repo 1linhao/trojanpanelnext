@@ -249,7 +249,7 @@ export default {
     add: 'Add',
     clashSubscribe: 'Clash.Meta Subscribe',
     singBoxSubscribe: 'Copy sing-box Subscribe',
-    clashSubscribeForSb: 'Copy Subscribe',
+    clashSubscribeForSb: 'Copy Smart Subscribe',
     actions: 'Actions',
     actionsFor: 'Actions for {name}',
     serverState: 'Runtime status',

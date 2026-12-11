@@ -3,24 +3,31 @@ package api
 import (
 	"net/http/httptest"
 	"testing"
+	"trojan-panel/service"
 )
 
-func TestValidExportSelection(t *testing.T) {
-	tests := []struct {
-		client   string
-		template string
-		want     bool
+func TestSubscriptionTargetResolution(t *testing.T) {
+	for _, tc := range []struct {
+		path, query, client, template, agent, target, platform string
 	}{
-		{client: "shadowrocket", template: "default", want: true},
-		{client: "Shadowrocket", template: "default", want: true},
-		{client: "shadowrocket", template: "tun", want: false},
-		{client: "v2ray", template: "default", want: true},
-		{client: "unknown", template: "default", want: false},
-	}
-	for _, test := range tests {
-		if got := validExportSelection(test.client, test.template); got != test.want {
-			t.Fatalf("validExportSelection(%q, %q) = %v, want %v", test.client, test.template, got, test.want)
+		{"dae", "clash", "xray", "links", "Shadowrocket", "dae", "ios"},
+		{"", "v2ray-rules", "clash", "default", "v2rayNG Android", "v2ray-rules", "android"},
+		{"", "", "v2ray", "links", "v2rayN Windows", "v2ray-links", "windows"},
+		{"", "", "xray", "full", "", "xray", "linux"},
+		{"", "", "clash-meta", "default", "", "clash", "linux"},
+		{"", "", "auto", "", "Shadowrocket iPhone", "shadowrocket", "ios"},
+		{"", "", "", "", "unknown", "clash", "linux"},
+	} {
+		target, ok := service.SubscriptionTarget(tc.path, tc.query, tc.client, tc.template, tc.agent)
+		if !ok || target != tc.target || service.SubscriptionPlatform(tc.agent, target) != tc.platform {
+			t.Fatalf("selection %+v returned %q, %t", tc, target, ok)
 		}
+	}
+	if got := buildSubscribePath("token", "auto", "default"); got != "/api/auth/subscribe/dG9rZW4" {
+		t.Fatal(got)
+	}
+	if got := buildSubscribePath("token", "xray", "v2ray-links"); got != "/api/auth/subscribe/dG9rZW4/v2ray-links" {
+		t.Fatal(got)
 	}
 }
 
@@ -40,7 +47,7 @@ func TestSubscriptionQRCodeURL(t *testing.T) {
 		{"ignore forwarded host from nonlocal peer", "http://127.0.0.1:8081/", "192.0.2.1:12345", "", "foreign.example", "http://127.0.0.1:8081"},
 		{"ignore malformed forwarded authority", "http://127.0.0.1:8081/", "127.0.0.1:12345", "https", "panel.example.com, foreign.example", "https://127.0.0.1:8081"},
 	}
-	path := buildSubscribePath("test-token", "v2ray", "default")
+	path := buildSubscribePath("test-token", "xray", "default")
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest("GET", tc.request, nil)

@@ -89,7 +89,7 @@ func TestNodeForwardingServiceIntegration(t *testing.T) {
 	t.Cleanup(func() { testDB.Close() })
 	const activeContent = `{"log":{"loglevel":"warning"}}`
 	library := model.TemplateLibrary{ActiveXray: "home", Xray: []model.NamedTemplate{{ID: "home", Name: "Home", Content: activeContent}}}
-	system, err := json.Marshal(vo.SystemVo{TemplateLibrary: library, ClashRule: "rules: []", SingBoxTun: "{}", SingBoxOutbound: "{}", XrayTemplate: "{}"})
+	system, err := json.Marshal(vo.SystemVo{TemplateLibrary: library, XrayTemplate: "{}"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestNodeForwardingServiceIntegration(t *testing.T) {
 				t.Fatalf("%s URI port=%d want %d", name, got, expected)
 			}
 		}
-		_, _, clash, err := SubscribeClash("port-export-fixture", "default")
+		_, _, clash, err := SubscribeRouter("port-export-fixture", SubscriptionRequest{Target: "clash"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -239,62 +239,15 @@ func TestNodeForwardingServiceIntegration(t *testing.T) {
 				Port uint   `yaml:"port"`
 			} `yaml:"proxies"`
 		}
-		if err := yaml.Unmarshal(clash, &clashConfig); err != nil {
+		if err := yaml.Unmarshal([]byte(clash.Content), &clashConfig); err != nil {
 			t.Fatal(err)
 		}
-		if len(clashConfig.Proxies) != 7 {
+		if len(clashConfig.Proxies) != len(want) {
 			t.Fatalf("Clash exported %d proxies", len(clashConfig.Proxies))
 		}
 		for _, proxy := range clashConfig.Proxies {
 			if proxy.Port != want[proxy.Name] {
 				t.Fatalf("Clash %s port=%d want %d", proxy.Name, proxy.Port, want[proxy.Name])
-			}
-		}
-		for _, template := range []string{"outbound", "tun"} {
-			_, _, content, err := SubscribeSingBox("port-export-fixture", template)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var singbox struct {
-				Outbounds []struct {
-					Tag  string `json:"tag"`
-					Port uint   `json:"server_port"`
-				} `json:"outbounds"`
-			}
-			if err := json.Unmarshal(content, &singbox); err != nil {
-				t.Fatal(err)
-			}
-			seen := 0
-			for _, outbound := range singbox.Outbounds {
-				if expected, ok := want[outbound.Tag]; ok {
-					seen++
-					if outbound.Port != expected {
-						t.Fatalf("sing-box %s %s port=%d want%d", template, outbound.Tag, outbound.Port, expected)
-					}
-				}
-			}
-			if seen != 8 {
-				t.Fatalf("sing-box %s exported %d nodes", template, seen)
-			}
-		}
-		for _, client := range []struct{ name, agent string }{{"v2ray", "v2rayNG/1.10"}, {"v2ray", "v2rayN/7.0"}, {"shadowrocket", "Shadowrocket"}} {
-			_, _, content, err := SubscribeURI("port-export-fixture", client.agent, client.name)
-			if err != nil {
-				t.Fatal(err)
-			}
-			plain, err := base64.StdEncoding.DecodeString(string(content))
-			if err != nil {
-				t.Fatal(err)
-			}
-			lines := strings.Split(string(plain), "\n")
-			if len(lines) != 8 {
-				t.Fatalf("%s exported %d nodes", client.agent, len(lines))
-			}
-			for _, line := range lines {
-				name := forwardingURIName(t, line)
-				if got := forwardingURIPort(t, line); got != want[name] {
-					t.Fatalf("%s %s port=%d want%d", client.agent, name, got, want[name])
-				}
 			}
 		}
 		// Forwarding does not replace the existing UDP hopping destinations.
@@ -312,8 +265,8 @@ func TestNodeForwardingServiceIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		outbound, err := buildSingBoxOutbound(*node, "port-export-fixture", "fixture-user", 1)
-		if err != nil || !reflect.DeepEqual(outbound["server_ports"], []string{"21000:21010"}) {
+		outbound, err := routerPanelNode(*node, nil)
+		if err != nil || outbound.Params["ports"] != "21000-21010" {
 			t.Fatalf("hopping destinations=%v err=%v", outbound, err)
 		}
 	})
@@ -398,21 +351,6 @@ func forwardingURIProfile(t *testing.T, uri string) map[string]interface{} {
 		t.Fatal(err)
 	}
 	return profile
-}
-func forwardingURIName(t *testing.T, uri string) string {
-	t.Helper()
-	if strings.HasPrefix(uri, "v2rayn://") {
-		return forwardingURIProfile(t, uri)["Remarks"].(string)
-	}
-	_, fragment, ok := strings.Cut(uri, "#")
-	if !ok {
-		t.Fatalf("URI has no name: %s", uri)
-	}
-	name, err := url.PathUnescape(fragment)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return name
 }
 func forwardingURIPort(t *testing.T, uri string) uint {
 	t.Helper()

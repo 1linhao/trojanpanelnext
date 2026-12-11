@@ -12,6 +12,7 @@ func InitCron() {
 	c := cron.New(cron.WithLocation(location))
 	_, _ = c.AddFunc("@every 5m", service.MaintainCertificates)
 	go service.MaintainCertificates()
+	_, _ = c.AddFunc("@every 1h", service.SyncDueRouterGeo)
 	// 定时任务：清空自然到期账号的配额
 	_, _ = c.AddFunc("@every 1m", service.CronScanAccounts)
 	// 每天12:00发送到期提醒邮件

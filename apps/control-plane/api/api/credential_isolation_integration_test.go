@@ -60,11 +60,11 @@ func TestSameNodeAccountCredentials(t *testing.T) {
 	}
 	subscription := func(a *model.Account) string {
 		t.Helper()
-		row, _, encoded, err := service.SubscribeV2Ray(*a.Pass, "")
+		row, _, encoded, err := service.SubscribeRouter(*a.Pass, service.SubscriptionRequest{Target: "v2ray-links"})
 		if err != nil || *row.Id != *a.Id {
 			t.Fatal("subscription token no longer identifies its owner", err)
 		}
-		content, err := base64.StdEncoding.DecodeString(string(encoded))
+		content, err := base64.StdEncoding.DecodeString(encoded.Content)
 		if err != nil || len(strings.Split(string(content), "\n")) != len(nodes) {
 			t.Fatal("subscription omitted fixture nodes", err)
 		}

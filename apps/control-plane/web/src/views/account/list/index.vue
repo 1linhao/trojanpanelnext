@@ -1004,8 +1004,8 @@ export default {
     handleClashSubscribeForSb(row) {
       exportSubscribe({
         id: row.id,
-        client: 'sing-box',
-        template: 'tun'
+        client: 'auto',
+        template: 'default'
       }).then((response) => {
         if (copy(new URL(response.data, window.location.origin).toString())) {
           Message({

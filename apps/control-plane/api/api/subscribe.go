@@ -1,85 +1,64 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/base64"
-	"fmt"
+	"errors"
 	"github.com/gin-gonic/gin"
 	"github.com/skip2/go-qrcode"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"trojan-panel/model"
 	"trojan-panel/model/constant"
 	"trojan-panel/model/vo"
 	"trojan-panel/service"
+	workbench "trojan-panel/service/routerworkbench"
 	"trojan-panel/util"
 )
 
 func ExportOptions(c *gin.Context) {
-	options, err := service.ExportOptions()
-	if err != nil {
-		vo.Fail(err.Error(), c)
-		return
-	}
-	vo.Success(options, c)
+	vo.Success(service.ExportOptions(), c)
 }
 
 func ExportSubscribe(c *gin.Context) {
-	client := strings.ToLower(c.Query("client"))
-	templateId := c.Query("template")
-	if !validExportSelection(client, templateId) {
-		vo.Fail(constant.ValidateFailed, c)
-		return
+	path, ok := exportPath(c, "link")
+	if ok {
+		vo.Success(path, c)
 	}
-	accountId, username, ok := exportAccount(c)
-	if !ok {
-		return
-	}
-	if client == "clash-meta" && templateId != "default" {
-		name := constant.SystemName
-		config, err := service.SelectSystemByName(&name)
-		if err != nil {
-			vo.Fail(err.Error(), c)
-			return
-		}
-		if _, ok := model.FindTemplate(config.TemplateLibrary.Clash, templateId); !ok {
-			vo.Fail(constant.ValidateFailed, c)
-			return
-		}
-	}
-	password, err := service.SelectConnectPassword(accountId, username)
-	if err != nil {
-		vo.Fail(err.Error(), c)
-		return
-	}
-	vo.Success(buildSubscribePath(password, client, templateId), c)
 }
 
 func ExportQRCode(c *gin.Context) {
-	client := strings.ToLower(c.Query("client"))
-	templateId := c.Query("template")
-	if (client != "v2ray" && client != "shadowrocket") || !validExportSelection(client, templateId) {
-		vo.Fail(constant.ValidateFailed, c)
-		return
-	}
-	accountId, username, ok := exportAccount(c)
+	path, ok := exportPath(c, "qrcode")
 	if !ok {
 		return
 	}
-	password, err := service.SelectConnectPassword(accountId, username)
-	if err != nil {
-		vo.Fail(err.Error(), c)
-		return
-	}
-	subscribeUrl := subscriptionQRCodeURL(c.Request, buildSubscribePath(password, client, templateId))
-	qrCode, err := qrcode.Encode(subscribeUrl, qrcode.Medium, 256)
+	qrCode, err := qrcode.Encode(subscriptionQRCodeURL(c.Request, path), qrcode.Medium, 256)
 	if err != nil {
 		vo.Fail(constant.SysError, c)
 		return
 	}
 	vo.Success(base64.StdEncoding.EncodeToString(qrCode), c)
+}
+
+func exportPath(c *gin.Context, format string) (string, bool) {
+	client, template := strings.ToLower(c.Query("client")), c.Query("template")
+	if !validExportSelection(client, template) || (format == "qrcode" && client == "dae") {
+		vo.Fail(constant.ValidateFailed, c)
+		return "", false
+	}
+	accountID, username, ok := exportAccount(c)
+	if !ok {
+		return "", false
+	}
+	password, err := service.SelectConnectPassword(accountID, username)
+	if err != nil {
+		vo.Fail(err.Error(), c)
+		return "", false
+	}
+	return buildSubscribePath(password, client, template), true
 }
 
 func subscriptionQRCodeURL(req *http.Request, path string) string {
@@ -124,74 +103,47 @@ func validForwardedAuthority(authority string) bool {
 	return true
 }
 
-// Subscribe 订阅
 func Subscribe(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
+	c.Header("Vary", "User-Agent")
 	token := c.Param("token")
-	//userAgent := c.Request.Header.Get("User-Agent")
-	tokenDecode, err := base64.RawURLEncoding.DecodeString(token)
+	decoded, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil || len(decoded) == 0 {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	agent := c.GetHeader("User-Agent")
+	target, ok := service.SubscriptionTarget(c.Param("target"), c.Query("target"), c.Query("client"), c.Query("template"), agent)
+	platform, profile := c.Query("platform"), c.Query("profile")
+	if !ok || (platform != "" && !workbench.ValidPlatform(platform)) || (profile != "" && !workbench.ValidID(profile)) {
+		c.String(http.StatusBadRequest, constant.ValidateFailed)
+		return
+	}
+	if platform == "" {
+		platform = service.SubscriptionPlatform(agent, target)
+	}
+	account, info, result, err := service.SubscribeRouter(string(decoded), service.SubscriptionRequest{
+		Target: target, Platform: platform, Profile: profile, PublicBaseURL: subscriptionQRCodeURL(c.Request, ""), Token: token,
+	})
 	if err != nil {
-		vo.Fail(constant.SysError, c)
-		return
-	}
-	pass := string(tokenDecode)
-
-	client := strings.ToLower(c.Query("client"))
-	templateId := c.Query("template")
-	if !validExportSelection(client, templateId) {
-		vo.Fail(constant.ValidateFailed, c)
-		return
-	}
-	if client == "sing-box" {
-		account, userInfo, singBoxConfigJson, err := service.SubscribeSingBox(pass, templateId)
-		if err != nil {
-			failSubscription(c, err)
-			return
+		switch {
+		case err.Error() == constant.AccountDisabled:
+			c.String(http.StatusForbidden, constant.AccountDisabled)
+		case errors.Is(err, sql.ErrNoRows), err.Error() == constant.UnauthorizedError:
+			c.Status(http.StatusNotFound)
+		case len(result.ValidationErrors) > 0:
+			c.JSON(http.StatusUnprocessableEntity, result.ValidationErrors)
+		default:
+			c.String(http.StatusInternalServerError, constant.SysError)
 		}
-		c.Header("content-disposition", fmt.Sprintf("attachment; filename=%s-sing-box.json", *account.Username))
-		c.Header("content-type", "application/json; charset=utf-8")
-		c.Header("profile-update-interval", "12")
-		c.Header("subscription-userinfo", userInfo)
-		c.String(200, string(singBoxConfigJson))
 		return
 	}
-	if client == "v2ray" || client == "shadowrocket" {
-		account, userInfo, v2rayConfig, err := service.SubscribeURI(pass, c.GetHeader("User-Agent"), client)
-		if err != nil {
-			failSubscription(c, err)
-			return
-		}
-		c.Header("vary", "User-Agent")
-		c.Header("content-disposition", fmt.Sprintf("attachment; filename=%s-%s.txt", *account.Username, client))
-		c.Header("content-type", "text/plain; charset=utf-8")
-		c.Header("profile-update-interval", "12")
-		c.Header("subscription-userinfo", userInfo)
-		c.String(200, string(v2rayConfig))
-		return
-	}
-
-	account, userInfo, clashConfigYaml, err := service.SubscribeClash(pass, templateId)
-	if err != nil {
-		failSubscription(c, err)
-		return
-	}
-
-	c.Header("content-disposition", fmt.Sprintf("attachment; filename=%s.yaml", *account.Username))
-	c.Header("content-type", "application/yaml; charset=utf-8")
+	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{
+		"filename": *account.Username + "-" + target + "." + workbench.Extensions[target],
+	}))
 	c.Header("profile-update-interval", "12")
-	c.Header("subscription-userinfo", userInfo)
-	c.String(200, string(clashConfigYaml))
-	return
-	//}
-	//vo.Fail("This client is not supported", c)
-}
-
-func failSubscription(c *gin.Context, err error) {
-	if err.Error() == constant.AccountDisabled {
-		c.String(http.StatusForbidden, constant.AccountDisabled)
-		return
-	}
-	vo.Fail(err.Error(), c)
+	c.Header("subscription-userinfo", info)
+	c.Data(http.StatusOK, result.MediaType+"; charset=utf-8", []byte(result.Content))
 }
 
 func exportAccount(c *gin.Context) (*uint, *string, bool) {
@@ -218,23 +170,24 @@ func exportAccount(c *gin.Context) (*uint, *string, bool) {
 	return &accountVo.Id, &accountVo.Username, true
 }
 
-func buildSubscribePath(password string, client string, templateId string) string {
-	token := base64.RawURLEncoding.EncodeToString([]byte(password))
-	query := url.Values{}
-	query.Set("client", client)
-	query.Set("template", templateId)
-	return fmt.Sprintf("/api/auth/subscribe/%s?%s", token, query.Encode())
+func buildSubscribePath(password, client, template string) string {
+	path := "/api/auth/subscribe/" + base64.RawURLEncoding.EncodeToString([]byte(password))
+	if client == "auto" {
+		return path
+	}
+	target, _ := service.SubscriptionTarget("", "", client, template, "")
+	return path + "/" + target
 }
 
-func validExportSelection(client string, templateId string) bool {
-	switch strings.ToLower(client) {
-	case "sing-box":
-		return templateId == "tun" || templateId == "outbound"
-	case "clash-meta":
-		return templateId != "" && len(templateId) <= 64
-	case "v2ray", "shadowrocket":
-		return templateId == "default"
-	default:
-		return false
+func validExportSelection(client, template string) bool {
+	for _, option := range service.ExportOptions() {
+		if option.Id == strings.ToLower(client) {
+			for _, candidate := range option.Templates {
+				if candidate.Id == template {
+					return true
+				}
+			}
+		}
 	}
+	return false
 }

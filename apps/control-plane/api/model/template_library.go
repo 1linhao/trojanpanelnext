@@ -1,9 +1,7 @@
 package model
 
-// TemplateLibrary supplements the existing file-backed default templates.
-// Stable IDs are used in subscriptions even when administrators rename entries.
+// TemplateLibrary stores server-side Xray templates keyed by stable IDs.
 type TemplateLibrary struct {
-	Clash      []NamedTemplate `json:"clash"`
 	Xray       []NamedTemplate `json:"xray"`
 	ActiveXray string          `json:"activeXray"`
 }

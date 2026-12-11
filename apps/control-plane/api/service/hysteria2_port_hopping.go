@@ -27,20 +27,3 @@ func normalizedHysteria2PortHopping(value *string) string {
 	}
 	return strings.Join(cleaned, ",")
 }
-
-func singBoxHysteria2ServerPorts(value *string) []string {
-	portHopping := normalizedHysteria2PortHopping(value)
-	if portHopping == "" {
-		return nil
-	}
-	parts := strings.Split(portHopping, ",")
-	serverPorts := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if !strings.Contains(part, "-") {
-			serverPorts = append(serverPorts, part+":"+part)
-			continue
-		}
-		serverPorts = append(serverPorts, strings.ReplaceAll(part, "-", ":"))
-	}
-	return serverPorts
-}

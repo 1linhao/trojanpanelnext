@@ -105,6 +105,21 @@ func CompleteNodeServerRemoval(item RemovalCleanup) error {
 // Account-wide traffic aggregates and shared task items belong to other
 // entities. Cleanup is always scoped to the selected Node server ID.
 func clearNodeServerData(tx *sql.Tx, id uint, removeHistory bool) error {
+	if _, err := lockRouterState(tx); err != nil {
+		return err
+	}
+	nodes, err := scanRouterRows(tx, "SELECT id FROM node WHERE node_server_id=?", func(row routerScanner) (id uint, err error) {
+		err = row.Scan(&id)
+		return
+	}, id)
+	if err != nil {
+		return err
+	}
+	for _, nodeID := range nodes {
+		if err := deletePanelRouterNode(tx, nodeID); err != nil {
+			return err
+		}
+	}
 	for _, table := range []struct {
 		Name string
 		Type uint

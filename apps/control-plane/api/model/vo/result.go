@@ -23,9 +23,10 @@ const (
 // 封装成功返回的对象
 func Success(data interface{}, c *gin.Context) {
 	c.JSON(http.StatusOK, result{
-		Code: constant.CodeSuccess,
-		Type: TypeSuccess,
-		Data: data,
+		Code:    constant.CodeSuccess,
+		Type:    TypeSuccess,
+		Message: "Success",
+		Data:    data,
 	})
 }
 

@@ -547,6 +547,12 @@ func seedNodeRemovalTestDB(t *testing.T, testDB *sql.DB) {
 	if err := migrateNodeRemovalSchema(); err != nil {
 		t.Fatal(err)
 	}
+	removalExec(t, testDB, `CREATE TABLE casbin_rule (
+		p_type varchar(20), v0 varchar(100), v1 varchar(100), v2 varchar(100), v3 varchar(100), v4 varchar(100), v5 varchar(100)
+	) ENGINE=InnoDB`)
+	if err := migrateRouterWorkbench(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func nodeRemovalTestCleanup(purge bool) RemovalCleanup {

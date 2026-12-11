@@ -103,7 +103,7 @@ func TestAccountRemarkAPIPrivacy(t *testing.T) {
 	if _, err := testDB.Exec(`INSERT INTO account (id,username,pass,hash,role_id,email,quota,expire_time,remark) VALUES (3,'fixtureuser',?,'fixture-hash',3,'',-1,4078656000000,?)`, pass, note); err != nil {
 		t.Fatal(err)
 	}
-	system, err := json.Marshal(vo.SystemVo{ClashRule: "rules: []", SingBoxTun: "{}", SingBoxOutbound: "{}", XrayTemplate: "{}"})
+	system, err := json.Marshal(vo.SystemVo{XrayTemplate: "{}"})
 	if err != nil {
 		t.Fatal(err)
 	}

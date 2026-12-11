@@ -1,6 +1,7 @@
 package dao
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"github.com/didi/gendry/builder"
@@ -157,17 +158,12 @@ func SelectNodePage(queryName *string, nodeServerId *uint, pageNum *uint, pageSi
 }
 
 func DeleteNodeById(id *uint) error {
-	buildDelete, values, err := builder.BuildDelete("node", map[string]interface{}{"id": *id})
-	if err != nil {
-		logrus.Errorln(err.Error())
-		return errors.New(constant.SysError)
-	}
-
-	if _, err = db.Exec(buildDelete, values...); err != nil {
-		logrus.Errorln(err.Error())
-		return errors.New(constant.SysError)
-	}
-	return nil
+	return routerWrite(func(tx *sql.Tx, _ string) error {
+		if _, err := tx.Exec("DELETE FROM node WHERE id=?", *id); err != nil {
+			return err
+		}
+		return deletePanelRouterNode(tx, *id)
+	})
 }
 
 func UpdateNodeById(node *model.Node) error {

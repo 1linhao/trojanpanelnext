@@ -180,52 +180,6 @@ m = g(r.sub, p.sub) && r.obj == p.obj && r.act == p.act
 		}
 	}
 
-	clashTemplateFilePath := constant.ClashTemplateFilePath
-	if !util.Exists(clashTemplateFilePath) {
-		file, err := os.Create(clashTemplateFilePath)
-		if err != nil {
-			logrus.Errorf("create file clash-rule.yaml err: %v", err)
-			panic(err)
-		}
-		defer file.Close()
-
-		_, err = file.WriteString(constant.ClashRules)
-		if err != nil {
-			logrus.Errorf("clash-rule.yaml file wirte err: %v", err)
-			panic(err)
-		}
-	}
-	singBoxTunTemplateFilePath := constant.SingBoxTunTemplateFilePath
-	if !util.Exists(singBoxTunTemplateFilePath) {
-		file, err := os.Create(singBoxTunTemplateFilePath)
-		if err != nil {
-			logrus.Errorf("create file sing-box-route.json err: %v", err)
-			panic(err)
-		}
-		defer file.Close()
-
-		_, err = file.WriteString(constant.SingBoxRoute)
-		if err != nil {
-			logrus.Errorf("sing-box-route.json file write err: %v", err)
-			panic(err)
-		}
-	}
-
-	singBoxOutboundFilePath := constant.SingBoxOutboundTemplateFilePath
-	if !util.Exists(singBoxOutboundFilePath) {
-		file, err := os.Create(singBoxOutboundFilePath)
-		if err != nil {
-			logrus.Errorf("create file template-sing-box-outbound.json err: %v", err)
-			panic(err)
-		}
-		defer file.Close()
-
-		if _, err = file.WriteString(constant.SingBoxOutbound); err != nil {
-			logrus.Errorf("template-sing-box-outbound.json file write err: %v", err)
-			panic(err)
-		}
-	}
-
 	xrayTemplateFilePath := constant.XrayTemplateFilePath
 	if !util.Exists(xrayTemplateFilePath) {
 		file, err := os.Create(xrayTemplateFilePath)

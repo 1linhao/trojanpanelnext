@@ -377,67 +377,47 @@ test('separate traffic computes each direction ratio before choosing the dominan
   assert.equal(percent({ limitMode: 'combined', totalUsed: 30, totalLimit: 120 }), 25)
 })
 
-test('invalid active template blocks settings save before serialization or API work', () => {
-  const parsed = compiler.parse({ source: read('src/views/system/base/components/template-config.vue') })
-  let saves = 0
-  const component = loadModule(parsed.script.content, {
-    '@/api/system': { updateSystemById: () => { saves++; return Promise.resolve() } },
-    '@/components/ClientTemplateEditor': {},
-    'js-yaml': require('js-yaml')
-  }).default
-  const instance = {
-    $refs: { templateEditor: { validate: () => false } },
-    get systemConfig() { throw new Error('serialization must not run') }
-  }
-  component.methods.updateData.call(instance)
-  assert.equal(saves, 0)
+test('system settings replaces legacy template/routing tabs with the unified router workbench', () => {
+  const baseSource = read('src/views/system/base/index.vue')
+  assert.match(baseSource, /value:\s*'config-router',\s*label:\s*'路由规则'/)
+  assert.doesNotMatch(baseSource, /template-config|client-routing|config-template-config|config-routing/)
+  const calls = []
+  const routerApi = loadModule(read('src/api/router.js'), {
+    '@/utils/request': (args) => { calls.push(args); return Promise.resolve({ data: {} }) }
+  })
+  routerApi.syncRouterGeoSource('loyalsoldier')
+  assert.equal(calls[0].url, '/system/router/geoSource/sync')
+  assert.equal(calls[0].timeout, 60000)
 })
 
-test('named template edits retain their IDs, preserve the original files and save a global Xray choice', async () => {
-  const Vue = require('vue')
-  const calls = []
-  const request = (args) => { calls.push(args.data); return Promise.resolve() }
-  const api = loadModule(read('src/api/system.js'), { '@/utils/request': request })
-  const source = compiler.parse({ source: read('src/views/system/base/components/template-config.vue') })
-  const form = loadModule(source.script.content, {
-    '@/api/system': api, '@/components/ClientTemplateEditor': {}, 'js-yaml': require('js-yaml')
-  }, { crypto: require('node:crypto').webcrypto, Blob }).default
-  const config = {
-    clashRule: 'rules: []', clashTemplateName: 'Old Clash',
-    xrayTemplate: '{ "log" : {} }', xrayTemplateEntity: { log: {} }, xrayTemplateName: 'Old Xray',
-    singBoxTun: '{}', singBoxTunEntity: {}, singBoxTunTemplateName: 'TUN',
-    singBoxOutbound: '{}', singBoxOutboundEntity: {}, singBoxOutboundTemplateName: 'Outbound'
-  }
-  const parent = new Vue({ provide: { systemConfigModel: config } })
-  const vm = new Vue({ ...form, parent, methods: { ...form.methods, $t: (k) => k, $notify: () => {} } })
-  vm.$refs.templateEditor = { validate: () => true }
-  vm.$refs.dataForm = { validate: (done) => done(true), clearValidate: () => {} }
-  vm.createTemplate()
-  const clashId = vm.activeTemplateId
-  vm.updateTemplate({ templateId: clashId, patch: { name: 'Travel', content: 'mixed-port: 7899' } })
-  vm.activeClient = 'xray'
-  vm.createTemplate()
-  const xrayId = vm.activeTemplateId
-  vm.updateTemplate({ templateId: xrayId, patch: { name: 'Edge', content: '{"log":{}}' } })
-  vm.library.activeXray = xrayId
-  vm.updateData()
+test('export dialog defaults to the server option list and account shortcut uses auto subscribe', async () => {
+  const dialogSource = read('src/views/node/list/components/ExportNodeDialog.vue')
+  assert.doesNotMatch(dialogSource, /activeClient:\s*'sing-box'/)
+  const parsed = compiler.parse({ source: dialogSource })
+  const component = loadModule(parsed.script.content, {
+    'copy-to-clipboard': () => true,
+    '@/utils/liquid-feedback': { Message() {} },
+    '@/api/account': {
+      exportOptions: () => Promise.resolve({
+        data: [
+          { id: 'auto', name: '智能订阅', templates: [{ id: 'default', name: '自动' }], formats: ['link', 'qrcode'] },
+          { id: 'clash', name: 'Clash', templates: [{ id: 'default', name: 'YAML' }], formats: ['link', 'file'] }
+        ]
+      }),
+      exportQRCode: () => Promise.resolve({ data: '' }),
+      exportSubscribe: () => Promise.resolve({ data: '/api/auth/subscribe/tok' })
+    }
+  }, { window: { location: { origin: 'https://panel.example.com' } } }).default
+  const instance = component.data()
+  Object.defineProperty(instance, 'activeOption', {
+    get() { return component.computed.activeOption.call(instance) }
+  })
+  instance.selectDefaultTemplate = component.methods.selectDefaultTemplate.bind(instance)
+  component.methods.loadOptions.call(instance)
   await Promise.resolve()
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0].templateLibrary.clash[0].id, clashId)
-  assert.equal(calls[0].templateLibrary.clash[0].name, 'Travel')
-  assert.equal(calls[0].templateLibrary.xray[0].id, xrayId)
-  assert.equal(calls[0].templateLibrary.activeXray, xrayId)
-  for (const key of ['clashRule', 'xrayTemplate', 'singBoxTun', 'singBoxOutbound', 'xrayTemplateEntity']) {
-    assert.equal(key in calls[0], false, key)
-  }
-  await api.updateSystemById(config)
-  assert.equal('templateLibrary' in calls[1], false)
-  vm.activeClient = 'clash-meta'
-  vm.deleteTemplate(vm.activeTemplates.find((t) => t.id === clashId))
-  assert.equal(vm.activeTemplateId, 'default')
-  assert.equal(vm.activeTemplates.length, 1)
-  vm.$destroy()
-  parent.$destroy()
+  assert.equal(instance.activeClient, 'auto')
+  assert.equal(instance.selectedTemplate, 'default')
+  assert.match(read('src/views/account/list/index.vue'), /client:\s*'auto'[\s\S]*?template:\s*'default'/)
 })
 
 test('select/date tail geometry uses scalar horizontal tokens for every size', () => {
@@ -2123,14 +2103,14 @@ test('container API binds the target at the backend and suppresses repetitive re
   loadModule(read('src/utils/request.js').replace('import.meta.env.VITE_BASE_API', "'/api'"), {
     axios: { create: () => service, isCancel: require("axios").isCancel },
     '@/utils/liquid-feedback': { Message: (notice) => messages.push(notice), MessageBox: { confirm: (...args) => { confirmations.push(args); return Promise.resolve() } } },
-    '@/store': { getters: {}, dispatch: () => Promise.resolve() }, '@/utils/auth': { getToken: () => '' }, '@/lang': { t: (key) => key }
+    '@/store': { getters: {}, state: { account: { token: 'mock', logoutVersion: 0 } }, dispatch: () => Promise.resolve() }, '@/utils/auth': { getToken: () => '', isCurrentSession: () => true }, '@/lang': { t: (key) => key }
   }, { Blob, location: { reload() {} } })
   await assert.rejects(onResponse({ data: { code: 50000, message: 'offline' }, config: { silentError: true } }), /offline/)
   await assert.rejects(onError(Object.assign(new Error('network offline'), { config: { silentError: true } })), /network offline/)
   assert.equal(messages.length, 0)
   await assert.rejects(onResponse({ data: { code: 50000, message: 'normal failure' }, config: {} }), /normal failure/)
   assert.equal(messages.length, 1, 'ordinary requests retain shared error feedback')
-  await assert.rejects(onResponse({ data: { code: 50014, message: 'expired' }, config: { silentError: true } }), /expired/)
+  await assert.rejects(onResponse({ data: { code: 50014, message: 'expired' }, config: { silentError: true, accountSession: { token: 'mock', logoutVersion: 0 } } }), /expired/)
   assert.equal(confirmations.length, 1, 'authentication handling remains active for quiet polls')
 })
 
@@ -2347,7 +2327,7 @@ test('JSON downloads save attachments and send authentication errors to the shar
   let intercept
   let data = new Blob(['[{"name":"example"}]'], { type: 'application/json' })
   let headers = { 'content-disposition': 'attachment; filename=NodeServerTemplate.json' }
-  const service = (config) => intercept({ config, data, headers })
+  const service = (config) => intercept({ config: { accountSession: { token: 'mock', logoutVersion: 0 }, ...config }, data, headers })
   service.interceptors = {
     request: { use() {} },
     response: { use(success) { intercept = success } }
@@ -2358,8 +2338,8 @@ test('JSON downloads save attachments and send authentication errors to the shar
       Message: (notice) => messages.push(notice),
       MessageBox: { confirm: (...args) => { confirmations.push(args); return Promise.resolve() } }
     },
-    '@/store': { getters: {}, dispatch: () => Promise.resolve() },
-    '@/utils/auth': { getToken: () => '' },
+    '@/store': { getters: {}, state: { account: { token: 'mock', logoutVersion: 0 } }, dispatch: () => Promise.resolve() },
+    '@/utils/auth': { getToken: () => '', isCurrentSession: () => true },
     '@/lang': { t: (key) => key }
   }, { Blob, location: { reload() {} } }).default
   const downloadJSON = loadModule(read('src/utils/download-json.js'), { '@/utils/request': request }, {

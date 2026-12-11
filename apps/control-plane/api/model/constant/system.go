@@ -20,12 +20,6 @@ const (
 	ConfigFilePath string = "config/config.ini"
 	// RbacModelFilePath rbac配置文件路径
 	RbacModelFilePath string = "config/rbac_model.conf"
-	// ClashTemplateFilePath Clash.Meta客户端默认模板
-	ClashTemplateFilePath string = "config/template/template-clash-meta.yaml"
-	// SingBoxTunTemplateFilePath sing-box TUN客户端模板
-	SingBoxTunTemplateFilePath string = "config/template/template-sing-box-tun.json"
-	// SingBoxOutboundTemplateFilePath sing-box仅出站模板
-	SingBoxOutboundTemplateFilePath string = "config/template/template-sing-box-outbound.json"
 	// XrayTemplateFilePath Xray模板
 	XrayTemplateFilePath string = "config/template/template-xray.json"
 

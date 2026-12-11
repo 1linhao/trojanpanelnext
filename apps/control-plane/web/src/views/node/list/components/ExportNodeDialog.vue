@@ -19,7 +19,7 @@
     <div :id="`export-client-panel-${activeClient}`" role="tabpanel" :aria-labelledby="`export-client-tab-${activeClient}`">
     <liquid-form label-position="top">
       <liquid-form-item :label="$t('exportNode.template').toString()">
-        <liquid-select v-model="selectedTemplate">
+        <liquid-select v-model="selectedTemplate" @change="qrCodeSrc = ''">
           <option
             v-for="template in activeOption.templates"
             :key="template.id"
@@ -67,7 +67,7 @@ export default {
   data() {
     return {
       options: [],
-      activeClient: 'sing-box',
+      activeClient: '',
       selectedTemplate: '',
       loadingFormat: '',
       qrCodeSrc: ''

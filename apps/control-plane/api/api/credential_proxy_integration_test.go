@@ -46,10 +46,8 @@ func TestAccountSOCKSProxy(t *testing.T) {
 	if err = os.MkdirAll(constant.TemplatePath, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for path, content := range map[string]string{constant.ClashTemplateFilePath: "rules: []", constant.XrayTemplateFilePath: "{}", constant.SingBoxTunTemplateFilePath: "{}", constant.SingBoxOutboundTemplateFilePath: "{}"} {
-		if err = os.WriteFile(path, []byte(content), 0600); err != nil {
-			t.Fatal(err)
-		}
+	if err = os.WriteFile(constant.XrayTemplateFilePath, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
 	}
 	bindPort := 21493 // the Node API uses the service port + 30000
 	for _, port := range []int{bindPort, bindPort + 30000} {
@@ -118,7 +116,7 @@ func TestAccountSOCKSProxy(t *testing.T) {
 	wait("CREDENTIAL_FIXTURE_READY")
 	syncAccounts := func() { t.Helper(); fmt.Fprintln(stdin, "sync"); wait("CREDENTIAL_FIXTURE_SYNCED") }
 	api := gin.New()
-	api.GET("/api/auth/subscribe/:token", Subscribe)
+	api.GET("/api/auth/subscribe/:token/:target", Subscribe)
 	server := httptest.NewServer(api)
 	defer server.Close()
 	download := func(a *model.Account, client, template string) []byte {
@@ -163,30 +161,43 @@ func TestAccountSOCKSProxy(t *testing.T) {
 			t.Fatal(err)
 		}
 		c := linkCred(link)
-		for _, client := range []string{"v2ray", "shadowrocket"} {
-			raw, err := base64.StdEncoding.DecodeString(string(download(a, client, "default")))
-			if err != nil || linkCred(string(raw)) != c {
-				t.Fatal(client, "differs from share link")
-			}
+		raw, err := base64.StdEncoding.DecodeString(string(download(a, "xray", "v2ray-links")))
+		u, parseErr := url.Parse(string(raw))
+		if err != nil || parseErr != nil || u.User == nil || u.User.Username() != c.Username {
+			t.Fatal("v2ray links differ from share link")
 		}
+		if password, _ := u.User.Password(); password != c.Password {
+			t.Fatal("v2ray links password differs")
+		}
+
 		var clash struct {
 			Proxies []credential `yaml:"proxies"`
 		}
-		if err := yaml.Unmarshal(download(a, "clash-meta", "default"), &clash); err != nil || len(clash.Proxies) != 1 || clash.Proxies[0] != c {
+		if err := yaml.Unmarshal(download(a, "clash", "default"), &clash); err != nil || len(clash.Proxies) != 1 || clash.Proxies[0] != c {
 			t.Fatal("Clash credentials differ", err)
 		}
-		var sb struct {
-			Outbounds []credential `json:"outbounds"`
-		}
-		if err := json.Unmarshal(download(a, "sing-box", "outbound"), &sb); err != nil || len(sb.Outbounds) < 1 {
-			t.Fatal("sing-box missing outbounds", err)
-		}
-		for _, entry := range sb.Outbounds {
-			if entry == c {
-				return c
+		var xray []struct {
+			Outbounds []struct {
+				Tag      string
+				Settings struct {
+					Servers []struct {
+						Users []struct{ User, Pass string }
+					}
+				}
 			}
 		}
-		t.Fatal("sing-box credentials differ")
+		if err := json.Unmarshal(download(a, "xray", "default"), &xray); err != nil || len(xray) == 0 {
+			t.Fatal("Xray missing configurations", err)
+		}
+		for _, outbound := range xray[0].Outbounds {
+			if outbound.Tag == "node:tp-21:" {
+				user := outbound.Settings.Servers[0].Users[0]
+				if user.User == c.Username && user.Pass == c.Password {
+					return c
+				}
+			}
+		}
+		t.Fatal("Xray credentials differ")
 		return credential{}
 	}
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "fixture-content") }))

@@ -8,12 +8,12 @@ import (
 )
 
 func TestForwardedNaiveOutboundUsesPublicPort(t *testing.T) {
-	node := model.Node{NodeTypeId: uintPtr(constant.NaiveProxy), Name: stringPtr("forwarded"), Domain: stringPtr("node.example.test"), Port: uintPtr(445), ExternalPort: uintPtr(443)}
-	outbound, err := buildSingBoxOutbound(node, "fixture-pass", "fixture-user", 1)
+	node := model.Node{NodeTypeId: uintPtr(constant.NaiveProxy), Id: uintPtr(1), Name: stringPtr("forwarded"), Domain: stringPtr("node.example.test"), Port: uintPtr(445), ExternalPort: uintPtr(443)}
+	outbound, err := routerPanelNode(node, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := outbound["server_port"]; got != uint(443) {
+	if got := outbound.Port; got != 443 {
 		t.Fatalf("client connects to internal listener: got=%v want=443", got)
 	}
 	if *node.Port != 445 {
@@ -42,3 +42,6 @@ func TestNodePortRangesBeforePersistence(t *testing.T) {
 		})
 	}
 }
+
+func uintPtr(value uint) *uint       { return &value }
+func stringPtr(value string) *string { return &value }

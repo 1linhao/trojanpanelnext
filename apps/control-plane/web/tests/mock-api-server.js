@@ -255,9 +255,102 @@ const deploymentArchive = (nodeServer, options) => {
   return zlib.gzipSync(Buffer.concat([...chunks, Buffer.alloc(1024)]))
 }
 
-const routingReleases = []
-let activeRouting = 0
-let nextRoutingID = 1
+const routerDefaultTemplates = {
+  dae: 'global {\n  log_level: info\n}\nnode {\n{{ nodes }}\n}\ngroup {\n{{ groups }}\n}\nrouting {\n{{ routing }}\n}\n',
+  clash: 'mixed-port: 7890\nallow-lan: false\nmode: rule\n{{ body }}\n',
+  xray: '{"log":{"loglevel":"warning"}}',
+  shadowrocket: '[General]\n{{ general }}\n\n[Proxy]\n{{ nodes }}\n\n[Proxy Group]\n{{ groups }}\n\n[Rule]\n{{ rules }}\n'
+}
+const routerCustomNodes = []
+const routerPanelMeta = new Map()
+const routerGeoSources = [
+  {
+    id: 'loyalsoldier',
+    name: 'Loyalsoldier 规则源',
+    geosite_dat_url: 'https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat',
+    geoip_dat_url: 'https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat',
+    geoip_mmdb_url: '',
+    sr_ruleset_url_template: '',
+    auto_sync_hours: 24,
+    last_synced_at: '2026-12-10T10:00:00Z',
+    available_geosite_tags: ['cn', 'google', 'category-ads-all'],
+    available_geoip_tags: ['cn', 'private']
+  }
+]
+let routerActiveProfileId = 'default'
+const routerProfiles = new Map([
+  ['default', {
+    profile: {
+      id: 'default',
+      name: '默认路由方案',
+      is_active: true,
+      use_all_panel_nodes: true,
+      geo_source_id: 'loyalsoldier',
+      node_ids: [],
+      routing_fallback: 'group:default',
+      updated_at: '2026-12-10T14:50:00Z'
+    },
+    groups: [
+      {
+        id: 'default',
+        name: '默认代理',
+        strategy: 'url_test',
+        matcher_type: 'regex',
+        members: '.*',
+        test_url: 'https://www.gstatic.com/generate_204',
+        interval_sec: 300,
+        sort_order: 0
+      }
+    ],
+    routing: [
+      {
+        id: 'routing-100',
+        priority: 100,
+        name: '国内直连',
+        enabled: true,
+        rules: [
+          {
+            id: 'rule-cn',
+            enabled: true,
+            note: '大陆域名直连',
+            conditions: [{ type: 'geosite', value: 'cn', negate: false }],
+            action: 'direct',
+            clients: ['all']
+          }
+        ]
+      }
+    ],
+    dns: {
+      upstreams: [
+        { id: 'alidns', address: '223.5.5.5' },
+        { id: 'googledns', address: 'tcp://8.8.8.8:53' }
+      ],
+      rules: [],
+      fallback_upstream: 'alidns',
+      disable_ipv6: true
+    },
+    templates: []
+  }]
+])
+const allRouterNodes = () => [
+  ...nodes.map((n) => {
+    const id = `tp-${n.id}`
+    const meta = routerPanelMeta.get(id) || { platforms: ['all'], is_local_only: false, enabled: true }
+    return {
+      id,
+      name: n.name,
+      source: 'panel',
+      panel_node_id: n.id,
+      server_name: nodeServers.find((s) => s.id === n.nodeServerId)?.name || '',
+      protocol: n.nodeTypeId === 5 ? 'hysteria2' : 'vless',
+      server: n.domain,
+      port: n.externalPort || n.port,
+      params: {},
+      ...meta
+    }
+  }),
+  ...routerCustomNodes
+]
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1')
@@ -348,36 +441,144 @@ const server = http.createServer((req, res) => {
     return
   }
 
-  if (path.startsWith('/system/clientRouting')) {
+  if (path.startsWith('/system/router/')) {
     if (!isSysadminSession) { res.end(JSON.stringify({ code: 50401, message: 'System administrator required' })); return }
-    if (req.method === 'GET') {
-      if (url.searchParams.has('id')) {
-        const release = routingReleases.find(r => r.id === Number(url.searchParams.get('id')))
-        res.end(release ? ok(release.profile) : JSON.stringify({ code: 50000, message: 'Version not found' }))
-      } else {
-        const releases = routingReleases.map(({ id, profile, createdAt }) => ({ id, name: profile.name, active: id === activeRouting, createdAt }))
-        const catalog = nodes.map(n => ({ id: n.id, name: n.name, serverId: n.nodeServerId, serverName: nodeServers.find(s => s.id === n.nodeServerId)?.name || '' }))
-        res.end(ok({ nodes: catalog, releases }))
-      }
+    const sub = path.slice('/system/router/'.length)
+    if (req.method === 'GET' && sub === 'bootstrap') {
+      res.end(ok({
+        profiles: Array.from(routerProfiles.values()).map((entry) => ({
+          ...entry.profile,
+          is_active: entry.profile.id === routerActiveProfileId
+        })),
+        active_profile_id: routerActiveProfileId,
+        nodes: allRouterNodes(),
+        geo_sources: routerGeoSources,
+        default_templates: routerDefaultTemplates
+      }))
+      return
+    }
+    if (req.method === 'GET' && sub === 'profile') {
+      const id = url.searchParams.get('id') || routerActiveProfileId
+      const found = routerProfiles.get(id)
+      if (!found) { res.end(JSON.stringify({ code: 50000, message: 'Profile not found' })); return }
+      res.end(ok({
+        ...found,
+        profile: { ...found.profile, is_active: found.profile.id === routerActiveProfileId },
+        nodes: allRouterNodes(),
+        default_templates: routerDefaultTemplates
+      }))
+      return
+    }
+    if (req.method === 'GET' && sub === 'geoSource/tags') {
+      const id = url.searchParams.get('id')
+      const q = (url.searchParams.get('q') || '').toLowerCase()
+      const src = routerGeoSources.find((g) => g.id === id)
+      const geosite = (src?.available_geosite_tags || []).filter((t) => !q || t.includes(q))
+      const geoip = (src?.available_geoip_tags || []).filter((t) => !q || t.includes(q))
+      res.end(ok({ geosite, geoip }))
       return
     }
     let body = ''
-    req.on('data', chunk => { body += chunk })
+    req.on('data', (chunk) => { body += chunk })
     req.on('end', () => {
       try {
-        const data = JSON.parse(body)
-        if (path.endsWith('/publish')) {
-          if (!data.name) throw new Error('请输入版本名称')
-          activeRouting = nextRoutingID++
-          routingReleases.unshift({ id: activeRouting, profile: data, createdAt: new Date().toISOString() })
-          res.end(ok(activeRouting))
+        const data = JSON.parse(body || '{}')
+        if (sub === 'profile/save') {
+          const id = data.profile?.id
+          if (!id) throw new Error('Missing profile id')
+          if (data.profile.is_active) routerActiveProfileId = id
+          const saved = {
+            ...data,
+            profile: { ...data.profile, is_active: id === routerActiveProfileId, updated_at: new Date().toISOString() }
+          }
+          routerProfiles.set(id, saved)
+          res.end(ok({ ...saved, nodes: allRouterNodes(), default_templates: routerDefaultTemplates }))
           return
         }
-        const i = routingReleases.findIndex(r => r.id === data.id)
-        if (path.endsWith('/activate') && (i >= 0 || data.id === 0)) activeRouting = data.id
-        else if (path.endsWith('/delete') && i >= 0 && data.id !== activeRouting) routingReleases.splice(i, 1)
-        else throw new Error('版本操作无效')
-        res.end(ok(null))
+        if (sub === 'profile/activate') {
+          if (!routerProfiles.has(data.id)) throw new Error('Profile not found')
+          routerActiveProfileId = data.id
+          res.end(ok({ active_profile_id: routerActiveProfileId }))
+          return
+        }
+        if (sub === 'profile/delete') {
+          if (data.id === routerActiveProfileId || routerProfiles.size <= 1) throw new Error('Cannot delete active or last profile')
+          routerProfiles.delete(data.id)
+          res.end(ok(null))
+          return
+        }
+        if (sub === 'node/save') {
+          if (data.source === 'panel' || String(data.id || '').startsWith('tp-')) {
+            routerPanelMeta.set(data.id, { platforms: data.platforms || ['all'], is_local_only: Boolean(data.is_local_only), enabled: data.enabled !== false })
+          } else {
+            const idx = routerCustomNodes.findIndex((n) => n.id === data.id)
+            if (idx >= 0) routerCustomNodes[idx] = { ...data, source: 'custom' }
+            else routerCustomNodes.push({ ...data, source: 'custom' })
+          }
+          res.end(ok(data))
+          return
+        }
+        if (sub === 'node/delete') {
+          const idx = routerCustomNodes.findIndex((n) => n.id === data.id)
+          if (idx >= 0) routerCustomNodes.splice(idx, 1)
+          res.end(ok(null))
+          return
+        }
+        if (sub === 'geoSource/save') {
+          const idx = routerGeoSources.findIndex((g) => g.id === data.id)
+          if (idx >= 0) Object.assign(routerGeoSources[idx], data)
+          else routerGeoSources.push({ ...data, last_synced_at: null, available_geosite_tags: [], available_geoip_tags: [] })
+          res.end(ok(routerGeoSources.find((g) => g.id === data.id)))
+          return
+        }
+        if (sub === 'geoSource/delete') {
+          const idx = routerGeoSources.findIndex((g) => g.id === data.id)
+          if (idx >= 0) routerGeoSources.splice(idx, 1)
+          res.end(ok(null))
+          return
+        }
+        if (sub === 'geoSource/sync') {
+          const src = routerGeoSources.find((g) => g.id === data.id)
+          if (!src) throw new Error('Geo source not found')
+          src.last_synced_at = new Date().toISOString()
+          src.available_geosite_tags = ['cn', 'google', 'category-ads-all']
+          src.available_geoip_tags = ['cn', 'private']
+          res.end(ok({ geo_source: src, geosite_tags_count: src.available_geosite_tags.length, geoip_tags_count: src.available_geoip_tags.length }))
+          return
+        }
+        if (sub === 'importDae') {
+          const id = data.profile_id || 'default'
+          const baseEntry = routerProfiles.get('default')
+          const imported = {
+            ...baseEntry,
+            profile: { ...baseEntry.profile, id, name: data.name || id, is_active: id === routerActiveProfileId }
+          }
+          routerProfiles.set(id, imported)
+          res.end(ok({ draft_ir: { ...imported, nodes: allRouterNodes(), default_templates: routerDefaultTemplates }, warnings: [] }))
+          return
+        }
+        if (sub === 'preview') {
+          const target = data.target || 'clash'
+          res.end(ok({
+            content: `# mock preview for ${target} (${data.platform || 'linux'})\nmode: rule\n`,
+            media_type: target === 'xray' || target === 'v2ray-rules' ? 'application/json' : 'text/plain',
+            valid: true,
+            validation_errors: [],
+            validation_diagnostics: [],
+            warnings: []
+          }))
+          return
+        }
+        if (sub === 'simulate') {
+          const domain = data.flow?.domain || ''
+          const isCn = domain.endsWith('.cn') || domain.includes('baidu')
+          res.end(ok({
+            routing: isCn ? { action: 'direct', group_id: 'routing-100', rule_id: 'rule-cn' } : { action: 'group:default', group_id: null, rule_id: null },
+            dns: { action: isCn ? 'alidns' : 'googledns', group_id: null, rule_id: null }
+          }))
+          return
+        }
+        res.end(JSON.stringify({ code: 50000, message: `Unknown router endpoint: ${sub}` }))
       } catch (e) { res.end(JSON.stringify({ code: 50000, message: e.message })) }
     })
     return
@@ -540,10 +741,38 @@ const server = http.createServer((req, res) => {
     '/account/selectAccountById': accountForRole(accounts.find((account) => account.id === Number(url.searchParams.get('id'))) || accounts[0]),
     '/account/exportOptions': [
       {
-        id: 'sing-box',
-        name: 'sing-box',
-        templates: [{ id: 'tun', name: 'TUN' }],
-        formats: ['url']
+        id: 'auto',
+        name: '智能订阅 (自动识别)',
+        templates: [{ id: 'default', name: '按客户端 UA 自动下发' }],
+        formats: ['link', 'qrcode']
+      },
+      {
+        id: 'clash',
+        name: 'Clash / Mihomo',
+        templates: [{ id: 'default', name: '完整分流配置 (YAML)' }],
+        formats: ['link', 'file', 'qrcode']
+      },
+      {
+        id: 'xray',
+        name: 'v2rayN / Xray',
+        templates: [
+          { id: 'default', name: '完整分流配置 (JSON)' },
+          { id: 'v2ray-rules', name: '独立路由规则集 (Rules JSON)' },
+          { id: 'v2ray-links', name: '仅节点分享链接 (Base64)' }
+        ],
+        formats: ['link', 'file', 'qrcode']
+      },
+      {
+        id: 'shadowrocket',
+        name: 'Shadowrocket',
+        templates: [{ id: 'default', name: '完整分流配置 (.conf)' }],
+        formats: ['link', 'file', 'qrcode']
+      },
+      {
+        id: 'dae',
+        name: 'dae',
+        templates: [{ id: 'default', name: '完整分流配置 (.dae)' }],
+        formats: ['link', 'file']
       }
     ],
     '/role/selectRoleList': [

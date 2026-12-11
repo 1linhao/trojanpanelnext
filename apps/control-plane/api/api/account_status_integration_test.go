@@ -69,7 +69,7 @@ func TestDisabledAccountLifecycle(t *testing.T) {
 	checkSession(user, constant.CodeSuccess)
 	update("1")
 	checkSession(user, constant.CodeUnauthorizedError)
-	for _, client := range []string{"clash-meta&template=default", "sing-box&template=tun", "v2ray&template=default", "shadowrocket&template=default"} {
+	for _, client := range []string{"clash", "xray", "dae", "shadowrocket"} {
 		w := get("/subscribe/"+base64.RawURLEncoding.EncodeToString([]byte("fixture"))+"?client="+client, "")
 		if w.Code != 403 || w.Header().Get("subscription-userinfo") != "" || w.Header().Get("content-disposition") != "" {
 			t.Fatalf("disabled subscription returned %d", w.Code)
@@ -118,12 +118,12 @@ func TestNaturalExpiryAndDateOnlyRenewal(t *testing.T) {
 	if err := db.QueryRow("SELECT deleted,quota FROM account WHERE id=7").Scan(&deleted, &total); err != nil || deleted != 0 || total != 0 {
 		t.Fatalf("expiry state %d %d: %v", deleted, total, err)
 	}
-	account, info, _, err := service.SubscribeURI("expiry-fixture", "", "v2ray")
+	account, info, _, err := service.SubscribeRouter("expiry-fixture", service.SubscriptionRequest{Target: "v2ray-links"})
 	if err != nil || account == nil || !strings.Contains(info, "total=0; expire=0") {
 		t.Fatalf("expired subscription: %v %v", info, err)
 	}
 	renew(`{"id":7,"username":"expireduser","roleId":3,"expireTime":4078656000000,"deleted":0}`)
-	_, info, _, err = service.SubscribeURI("expiry-fixture", "", "v2ray")
+	_, info, _, err = service.SubscribeRouter("expiry-fixture", service.SubscriptionRequest{Target: "v2ray-links"})
 	if err != nil || !strings.Contains(info, "total=0; expire=4078656000") {
 		t.Fatalf("renewed subscription: %v %v", info, err)
 	}

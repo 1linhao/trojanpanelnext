@@ -30,9 +30,6 @@ func SelectSystemByName(name *string) (vo.SystemVo, error) {
 			logrus.Errorln(fmt.Sprintf("SelectSystemByName SystemVo deserialization err: %v", err))
 			return systemVo, errors.New(constant.SysError)
 		}
-		if err = hydrateSystemTemplateDefaults(&systemVo); err != nil {
-			return systemVo, err
-		}
 		return systemVo, nil
 	} else {
 		system, err := dao.SelectSystemByName(name)
@@ -55,23 +52,6 @@ func SelectSystemByName(name *string) (vo.SystemVo, error) {
 			logrus.Errorln(fmt.Sprintf("SelectSystemByName SystemTemplateConfigBo deserialization err: %v", err))
 			return systemVo, errors.New(constant.SysError)
 		}
-		// 读取Clash规则默认模板文件
-		clashRuleContent, err := os.ReadFile(constant.ClashTemplateFilePath)
-		if err != nil {
-			logrus.Errorln(fmt.Sprintf("failed to read default template of Clash rule err: %v", err))
-			return systemVo, errors.New(constant.SysError)
-		}
-		// 读取sing-box客户端默认模板文件
-		singBoxTunContent, err := os.ReadFile(constant.SingBoxTunTemplateFilePath)
-		if err != nil {
-			logrus.Errorln(fmt.Sprintf("failed to read default template of sing-box err: %v", err))
-			return systemVo, errors.New(constant.SysError)
-		}
-		singBoxOutboundContent, err := os.ReadFile(constant.SingBoxOutboundTemplateFilePath)
-		if err != nil {
-			logrus.Errorln(fmt.Sprintf("failed to read outbound template of sing-box err: %v", err))
-			return systemVo, errors.New(constant.SysError)
-		}
 		// 读取Xray默认模板文件
 		xrayTemplateContent, err := os.ReadFile(constant.XrayTemplateFilePath)
 		if err != nil {
@@ -79,7 +59,6 @@ func SelectSystemByName(name *string) (vo.SystemVo, error) {
 			return systemVo, errors.New(constant.SysError)
 		}
 
-		normalizeTemplateNames(&systemTemplateConfigBo)
 		systemVo = vo.SystemVo{
 			Id:                          *system.Id,
 			RegisterEnable:              systemAccountConfigBo.RegisterEnable,
@@ -96,14 +75,7 @@ func SelectSystemByName(name *string) (vo.SystemVo, error) {
 			EmailUsername:               systemEmailConfigBo.EmailUsername,
 			EmailPassword:               systemEmailConfigBo.EmailPassword,
 			SystemName:                  systemTemplateConfigBo.SystemName,
-			ClashRule:                   string(clashRuleContent),
-			SingBoxTun:                  string(singBoxTunContent),
-			SingBoxOutbound:             string(singBoxOutboundContent),
 			XrayTemplate:                string(xrayTemplateContent),
-			ClashTemplateName:           systemTemplateConfigBo.ClashTemplateName,
-			SingBoxTunTemplateName:      systemTemplateConfigBo.SingBoxTunTemplateName,
-			SingBoxOutboundTemplateName: systemTemplateConfigBo.SingBoxOutboundTemplateName,
-			XrayTemplateName:            systemTemplateConfigBo.XrayTemplateName,
 		}
 
 		if system.TemplateLibrary != nil {
@@ -121,38 +93,6 @@ func SelectSystemByName(name *string) (vo.SystemVo, error) {
 
 		return systemVo, nil
 	}
-}
-
-func hydrateSystemTemplateDefaults(systemVo *vo.SystemVo) error {
-	if systemVo.ClashTemplateName == "" {
-		systemVo.ClashTemplateName = "Default"
-	}
-	if systemVo.SingBoxTunTemplateName == "" {
-		systemVo.SingBoxTunTemplateName = "TUN"
-	}
-	if systemVo.SingBoxOutboundTemplateName == "" {
-		systemVo.SingBoxOutboundTemplateName = "Outbound only"
-	}
-	if systemVo.XrayTemplateName == "" {
-		systemVo.XrayTemplateName = "Default"
-	}
-	if systemVo.SingBoxTun == "" {
-		content, err := os.ReadFile(constant.SingBoxTunTemplateFilePath)
-		if err != nil {
-			logrus.Errorf("failed to read TUN template of sing-box err: %v", err)
-			return errors.New(constant.SysError)
-		}
-		systemVo.SingBoxTun = string(content)
-	}
-	if systemVo.SingBoxOutbound == "" {
-		content, err := os.ReadFile(constant.SingBoxOutboundTemplateFilePath)
-		if err != nil {
-			logrus.Errorf("failed to read outbound template of sing-box err: %v", err)
-			return errors.New(constant.SysError)
-		}
-		systemVo.SingBoxOutbound = string(content)
-	}
-	return nil
 }
 
 var settingsUpdateMutex sync.Mutex
@@ -228,51 +168,11 @@ func UpdateSystemById(ctx context.Context, token string, systemDto dto.SystemUpd
 	systemEmailConfigBoStr := string(systemEmailConfigBoByte)
 
 	names := map[string]*string{
-		"systemName":                  systemDto.SystemName,
-		"clashTemplateName":           systemDto.ClashTemplateName,
-		"singBoxTunTemplateName":      systemDto.SingBoxTunTemplateName,
-		"singBoxOutboundTemplateName": systemDto.SingBoxOutboundTemplateName,
-		"xrayTemplateName":            systemDto.XrayTemplateName,
+		"systemName": systemDto.SystemName,
 	}
 	for key, name := range names {
 		if name == nil {
 			delete(names, key)
-		}
-	}
-	if systemDto.ClashRule != nil {
-		// 修改Clash规则默认模板文件
-		if err := os.WriteFile(constant.ClashTemplateFilePath, []byte(*systemDto.ClashRule), 0666); err != nil {
-			logrus.Errorln(fmt.Sprintf("write Clash rule default template file err: %v", err))
-		}
-	}
-	if systemDto.SingBoxTun != nil {
-		var singBoxTemplate map[string]interface{}
-		if err = json.Unmarshal([]byte(*systemDto.SingBoxTun), &singBoxTemplate); err != nil {
-			logrus.Errorf("systemDto SingBoxTun deserialization err: %v", err)
-			return err
-		}
-		singBoxTemplateStr, err := json.MarshalIndent(singBoxTemplate, "", "  ")
-		if err != nil {
-			logrus.Errorf("SingBoxTun serialization err: %v", err)
-			return err
-		}
-		if err := os.WriteFile(constant.SingBoxTunTemplateFilePath, singBoxTemplateStr, 0666); err != nil {
-			logrus.Errorln(fmt.Sprintf("write sing-box default template file err: %v", err))
-		}
-	}
-	if systemDto.SingBoxOutbound != nil {
-		var singBoxTemplate map[string]interface{}
-		if err = json.Unmarshal([]byte(*systemDto.SingBoxOutbound), &singBoxTemplate); err != nil {
-			logrus.Errorf("systemDto SingBoxOutbound deserialization err: %v", err)
-			return err
-		}
-		singBoxTemplateStr, err := json.MarshalIndent(singBoxTemplate, "", "  ")
-		if err != nil {
-			logrus.Errorf("SingBoxOutbound serialization err: %v", err)
-			return err
-		}
-		if err := os.WriteFile(constant.SingBoxOutboundTemplateFilePath, singBoxTemplateStr, 0666); err != nil {
-			logrus.Errorln(fmt.Sprintf("write sing-box outbound template file err: %v", err))
 		}
 	}
 	if systemDto.XrayTemplate != nil {
@@ -298,19 +198,4 @@ func UpdateSystemById(ctx context.Context, token string, systemDto dto.SystemUpd
 		return err
 	}
 	return redis.Client.Key.RetryDel("trojan-panel:system")
-}
-
-func normalizeTemplateNames(config *bo.SystemTemplateConfigBo) {
-	if config.ClashTemplateName == "" {
-		config.ClashTemplateName = "Default"
-	}
-	if config.SingBoxTunTemplateName == "" {
-		config.SingBoxTunTemplateName = "TUN"
-	}
-	if config.SingBoxOutboundTemplateName == "" {
-		config.SingBoxOutboundTemplateName = "Outbound only"
-	}
-	if config.XrayTemplateName == "" {
-		config.XrayTemplateName = "Default"
-	}
 }

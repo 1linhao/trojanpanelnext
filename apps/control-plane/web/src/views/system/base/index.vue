@@ -18,8 +18,7 @@
         <email v-else-if="activeName === 'config-email'" />
         <web-file v-else-if="activeName === 'config-web-file'" />
         <panel-config v-else-if="activeName === 'config-panel'" />
-        <client-routing v-else-if="activeName === 'config-routing'" />
-        <template-config v-else-if="loaded" />
+        <router-workbench v-else-if="activeName === 'config-router'" />
       </div>
     </ui-panel>
   </div>
@@ -30,13 +29,12 @@ import Account from './components/account'
 import WebFile from './components/web-file'
 import Email from './components/email'
 import PanelConfig from './components/panel-config'
-import ClientRouting from './components/client-routing'
-import TemplateConfig from './components/template-config'
+import RouterWorkbench from './components/router-workbench'
 import { selectSystemByName } from '@/api/system'
 
 export default {
   name: 'SystemSettingsPage',
-  components: { Account, WebFile, Email, PanelConfig, TemplateConfig, ClientRouting },
+  components: { Account, WebFile, Email, PanelConfig, RouterWorkbench },
   provide() {
     return {
       systemConfigModel: this.systemConfig
@@ -51,8 +49,7 @@ export default {
         { value: 'config-email', label: '邮件' },
         { value: 'config-web-file', label: 'Web 文件' },
         { value: 'config-panel', label: '面板设置' },
-        { value: 'config-template-config', label: '订阅模板' },
-        { value: 'config-routing', label: '节点组分流' }
+        { value: 'config-router', label: '路由规则' }
       ],
       systemConfig: {
         emailEnable: 0,
@@ -92,15 +89,6 @@ export default {
     selectDate() {
       selectSystemByName().then((response) => {
         Object.assign(this.systemConfig, response.data)
-        this.systemConfig.singBoxTunEntity = JSON.parse(
-          this.systemConfig.singBoxTun
-        )
-        this.systemConfig.singBoxOutboundEntity = JSON.parse(
-          this.systemConfig.singBoxOutbound
-        )
-        this.systemConfig.xrayTemplateEntity = JSON.parse(
-          this.systemConfig.xrayTemplate
-        )
         this.loaded = true
       })
     }

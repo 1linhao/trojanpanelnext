@@ -249,7 +249,7 @@ export default {
     add: '添加',
     clashSubscribe: 'Clash.Meta订阅',
     singBoxSubscribe: '复制sing-box订阅',
-    clashSubscribeForSb: '复制订阅',
+    clashSubscribeForSb: '复制智能订阅',
     actions: '操作',
     actionsFor: '操作 · {name}',
     serverState: '运行状态',

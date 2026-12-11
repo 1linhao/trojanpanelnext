@@ -19,6 +19,9 @@ func initAuthRouter(router *gin.Engine) {
 			trojanAuth.GET("/setting", api.Setting)
 			// 订阅
 			trojanAuth.GET("/subscribe/:token", api.Subscribe)
+			trojanAuth.GET("/subscribe/:token/:target", api.Subscribe)
+			trojanAuth.GET("/geo/sr/:source_id/:kind/:tag", api.RouterGeoSlice)
+			trojanAuth.GET("/geo/raw/:source_id/:filename", api.RouterGeoRaw)
 			// 验证码
 			trojanAuth.GET("/generateCaptcha", api.GenerateCaptcha)
 		}

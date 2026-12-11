@@ -53,7 +53,7 @@ func InitMySQL() {
 	if err = migrateTemplateLibrary(); err != nil {
 		panic(err)
 	}
-	if err = migrateClientRouting(); err != nil {
+	if err = migrateRouterWorkbench(); err != nil {
 		panic(err)
 	}
 	if err = migrateAccountStatus(); err != nil {

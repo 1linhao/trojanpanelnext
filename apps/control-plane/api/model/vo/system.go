@@ -19,17 +19,10 @@ type SystemVo struct {
 	EmailUsername    string `json:"emailUsername" redis:"emailUsername"`
 	EmailPassword    string `json:"emailPassword" redis:"emailPassword"`
 
-	SystemName      string `json:"systemName" redis:"systemName"`
-	ClashRule       string `json:"clashRule" redis:"clashRule"`
-	SingBoxTun      string `json:"singBoxTun" redis:"singBoxTun"`
-	SingBoxOutbound string `json:"singBoxOutbound" redis:"singBoxOutbound"`
-	XrayTemplate    string `json:"xrayTemplate" redis:"xrayTemplate"`
+	SystemName   string `json:"systemName" redis:"systemName"`
+	XrayTemplate string `json:"xrayTemplate" redis:"xrayTemplate"`
 
-	TemplateLibrary             model.TemplateLibrary `json:"templateLibrary"`
-	ClashTemplateName           string                `json:"clashTemplateName" redis:"clashTemplateName"`
-	SingBoxTunTemplateName      string                `json:"singBoxTunTemplateName" redis:"singBoxTunTemplateName"`
-	SingBoxOutboundTemplateName string                `json:"singBoxOutboundTemplateName" redis:"singBoxOutboundTemplateName"`
-	XrayTemplateName            string                `json:"xrayTemplateName" redis:"xrayTemplateName"`
+	TemplateLibrary model.TemplateLibrary `json:"templateLibrary"`
 }
 
 type ClientTemplateVo struct {

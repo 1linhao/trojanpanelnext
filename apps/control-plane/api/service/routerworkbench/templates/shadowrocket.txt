@@ -1,0 +1,11 @@
+[General]
+{{ general }}
+
+[Proxy]
+{{ nodes }}
+
+[Proxy Group]
+{{ groups }}
+
+[Rule]
+{{ rules }}
