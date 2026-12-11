@@ -871,7 +871,8 @@ deploy_web() {
   echo_content skyBlue "Trojan Panel web side deployed"
   echo_content yellow "URL: https://${TP_WEB_DOMAIN}"
   echo_content yellow "Default username: sysadmin"
-  echo_content yellow "Credentials are stored in the restricted deployment configuration and are not printed."
+  echo_content yellow "Default password: 123456 (change immediately after first login)"
+  echo_content yellow "Database and Redis credentials are stored in the restricted deployment configuration and are not printed."
   echo_content red "==============================================================\n"
 }
 
