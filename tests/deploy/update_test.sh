@@ -280,9 +280,9 @@ if grep -Eq '"(stop|rename|run|rm|pull)"' "${MOCK_DOCKER_LOG}"; then fail 'activ
 # refreshed. Docker must stage and atomically replace the path, never truncate it.
 setup_deployment node
 live_helper="${MOCK_HOST_ROOT}/usr/local/lib/trojanpanelnext-host/tp-host-agent"
-cp -- "$(type -P sleep)" "${live_helper}"
+cp -L -- "$(type -P python3)" "${live_helper}"
 chmod 700 "${live_helper}"
-(exec -a sleep "${live_helper}" 60) &
+"${live_helper}" -c 'import time; time.sleep(60)' &
 live_helper_pid=$!
 if ! run_update; then
   kill "${live_helper_pid}" 2>/dev/null || true
