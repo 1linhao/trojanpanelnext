@@ -11,6 +11,9 @@ NProgress.configure({ showSpinner: false })
 
 const publicPaths = ['/login', '/register']
 const loginLocation = (redirect) => ({ path: '/login', query: { redirect }, replace: true })
+const reloadKey = 'trojan-panel:route-reload'
+const importFailure = /^(Failed to fetch dynamically imported module:|error loading dynamically imported module:|Importing a module script failed\.?$)/i
+let pendingPath
 
 function clearStaleSession() {
   const session = store.state.account
@@ -42,6 +45,8 @@ function isLoginDestination(route) {
 }
 
 router.beforeEach(async (to, from, next) => {
+  // Vue Router 3 restores the previous hash before reporting a failed lazy import.
+  pendingPath = to.fullPath
   NProgress.start()
   document.title = getPageTitle(to.meta.title)
   clearStaleSession()
@@ -87,5 +92,30 @@ router.beforeEach(async (to, from, next) => {
   }
 })
 
-router.afterEach(() => NProgress.done())
-router.onError(() => NProgress.done())
+router.afterEach(() => {
+  pendingPath = null
+  NProgress.done()
+  try {
+    sessionStorage.removeItem(reloadKey)
+  } catch {
+    // Automatic retries are disabled when storage is unavailable.
+  }
+})
+
+router.onError((error) => {
+  NProgress.done()
+  if (pendingPath && error.name === 'TypeError' && importFailure.test(error.message)) {
+    try {
+      // Allow one reload per tab until a navigation succeeds.
+      if (!sessionStorage.getItem(reloadKey)) {
+        sessionStorage.setItem(reloadKey, '1')
+        window.history.replaceState(window.history.state, '', '#' + pendingPath)
+        window.location.reload()
+        return
+      }
+    } catch (reloadError) {
+      console.error(reloadError)
+    }
+  }
+  console.error(error)
+})
