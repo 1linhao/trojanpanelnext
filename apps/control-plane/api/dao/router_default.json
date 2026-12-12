@@ -1,0 +1,123 @@
+{
+  "geo_source": {
+    "id": "loyalsoldier",
+    "name": "Loyalsoldier",
+    "geosite_dat_url": "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat",
+    "geoip_dat_url": "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat",
+    "auto_sync_hours": 24,
+    "available_geosite_tags": [],
+    "available_geoip_tags": []
+  },
+  "draft": {
+    "profile": {
+      "id": "default",
+      "geo_source_id": "loyalsoldier",
+      "routing_fallback": "direct",
+      "name": "默认路由方案",
+      "is_active": true,
+      "use_all_panel_nodes": true,
+      "node_ids": []
+    },
+    "groups": [
+      {
+        "id": "default",
+        "strategy": "load_balance",
+        "interval_sec": 300,
+        "name": "默认代理",
+        "matcher_type": "regex",
+        "members": ".*"
+      }
+    ],
+    "routing": [
+      {
+        "id": "routing-90",
+        "priority": 80,
+        "name": "特殊配置-禁用ipv6",
+        "enabled": false,
+        "rules": [
+          {"id": "route-91", "conditions": [{"type": "ip_version", "value": "6"}, {"type": "geoip", "value": "cn"}], "action": "must_direct"},
+          {"id": "route-92", "conditions": [{"type": "ip_version", "value": "6"}], "action": "block"},
+          {"id": "route-93", "conditions": [{"type": "l4_proto", "value": "udp"}, {"type": "dst_port", "value": "443"}], "action": "group:default"}
+        ]
+      },
+      {
+        "id": "routing-94",
+        "priority": 90,
+        "name": "全局配置-dns分流",
+        "enabled": true,
+        "rules": [
+          {"id": "route-95", "conditions": [{"type": "ip_cidr", "value": "223.5.5.5"}], "action": "must_direct"},
+          {"id": "route-96", "conditions": [{"type": "ip_cidr", "value": "8.8.8.8"}], "action": "group:default"},
+          {"id": "route-97", "conditions": [{"type": "ip_cidr", "value": "1.1.1.1"}], "action": "group:default"}
+        ]
+      },
+      {
+        "id": "routing-98",
+        "priority": 100,
+        "name": "走直连-默认规则",
+        "enabled": true,
+        "rules": [
+          {"id": "route-99", "conditions": [{"type": "ip_cidr", "value": "224.0.0.0/3"}], "action": "must_direct"},
+          {"id": "route-100", "conditions": [{"type": "ip_cidr", "value": "192.168.0.0/16"}], "action": "must_direct"},
+          {"id": "route-101", "conditions": [{"type": "ip_cidr", "value": "ff00::/8"}], "action": "must_direct"},
+          {"id": "route-102", "conditions": [{"type": "geoip", "value": "private"}], "action": "must_direct"}
+        ]
+      },
+      {
+        "id": "routing-103",
+        "priority": 101,
+        "name": "走直连-扩展规则",
+        "enabled": true,
+        "rules": [
+          {"id": "route-104", "conditions": [{"type": "domain_suffix", "value": "steamserver.net"}], "action": "direct"}
+        ]
+      },
+      {
+        "id": "routing-115",
+        "priority": 200,
+        "name": "走代理-默认规则",
+        "enabled": true,
+        "rules": [
+          {"id": "route-116", "conditions": [{"type": "domain_suffix", "value": "googleapis.cn"}], "action": "group:default"},
+          {"id": "route-117", "conditions": [{"type": "domain_suffix", "value": "xn--ngstr-lra8j.com"}], "action": "group:default"},
+          {"id": "route-118", "conditions": [{"type": "domain_full", "value": "www.speedtest.net"}], "action": "group:default"}
+        ]
+      },
+      {
+        "id": "routing-124",
+        "priority": 290,
+        "name": "走代理-规则集",
+        "enabled": true,
+        "rules": [
+          {"id": "route-125", "conditions": [{"type": "geosite", "value": "geolocation-!cn"}], "action": "group:default"},
+          {"id": "rule", "conditions": [{"type": "ip_version", "value": "4"}, {"type": "geoip", "value": "cn", "negate": true}], "action": "group:default"}
+        ]
+      }
+    ],
+    "dns": {
+      "fallback_upstream": "alidns",
+      "disable_ipv6": true,
+      "upstreams": [
+        {"id": "googledns", "address": "tcp://8.8.8.8:53"},
+        {"id": "alidns", "address": "udp://223.5.5.5:53"}
+      ],
+      "rules": [
+        {
+          "id": "dns-default",
+          "priority": 0,
+          "name": "默认 DNS 规则",
+          "enabled": true,
+          "rules": [
+            {"id": "dns-60", "conditions": [{"type": "qtype", "value": "aaaa"}, {"type": "geosite", "value": "cn"}], "action": "alidns"},
+            {"id": "dns-61", "conditions": [{"type": "qtype", "value": "aaaa"}], "action": "reject"},
+            {"id": "dns-63", "conditions": [{"type": "geosite", "value": "google"}], "action": "googledns"},
+            {"id": "dns-64", "conditions": [{"type": "domain_suffix", "value": "googleapis.cn"}], "action": "googledns"},
+            {"id": "dns-66", "conditions": [{"type": "domain_suffix", "value": "impervert.com"}], "action": "googledns"},
+            {"id": "dns-67", "conditions": [{"type": "domain_suffix", "value": "hanime1.me"}], "action": "googledns"},
+            {"id": "dns-69", "conditions": [{"type": "geosite", "value": "geolocation-!cn"}], "action": "googledns"}
+          ]
+        }
+      ]
+    }
+  }
+}

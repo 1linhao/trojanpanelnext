@@ -2,6 +2,7 @@ package dao
 
 import (
 	"database/sql"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,9 @@ import (
 )
 
 const routerID = "varchar(128) CHARACTER SET ascii COLLATE ascii_bin"
+
+//go:embed router_default.json
+var routerDefault []byte
 
 var routerSchema = []string{
 	`CREATE TABLE IF NOT EXISTS router_profiles (
@@ -72,13 +76,26 @@ func migrateRouterWorkbench() error {
 	}
 	return routerWrite(func(tx *sql.Tx, active string) error {
 		if active == "" {
-			draft := workbench.Draft{
-				Profile: workbench.Profile{ID: "default", Name: "默认路由方案", IsActive: true, UseAllPanelNodes: true, RoutingFallback: "group:default"},
-				Groups: []workbench.ProxyGroup{{ID: "default", Name: "默认代理", Strategy: "url_test", MatcherType: "regex",
-					Members: json.RawMessage(`".*"`), TestURL: workbench.Ptr(workbench.ProbeURL), IntervalSec: 300}},
+			var seed struct {
+				GeoSource workbench.GeoSource `json:"geo_source"`
+				Draft     workbench.Draft     `json:"draft"`
 			}
-			draft.Normalize()
-			if err := saveRouterDraft(tx, draft); err != nil {
+			if err := json.Unmarshal(routerDefault, &seed); err != nil {
+				return err
+			}
+			seed.Draft.Normalize()
+			if err := workbench.ValidateDraft(seed.Draft); err != nil {
+				return err
+			}
+			data, err := json.Marshal(seed.GeoSource)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec("INSERT IGNORE INTO router_geo_sources (id,name,source_json) VALUES (?,?,?)",
+				seed.GeoSource.ID, seed.GeoSource.Name, data); err != nil {
+				return err
+			}
+			if err := saveRouterDraft(tx, seed.Draft); err != nil {
 				return err
 			}
 		}
